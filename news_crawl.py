@@ -191,7 +191,7 @@ def batch_process_news_with_gemini(raw_articles):
     Yêu cầu:
     1. Lọc bỏ các bài viết trùng lặp ý hoặc trùng nội dung.
     2. Với mỗi bài viết hợp lệ:
-       - Phân loại vào 1 trong các danh mục: TÀI CHÍNH, CÔNG NGHỆ, VĨ MÔ, THỊ TRƯỜNG, KHÁC.
+       - Phân loại vào 1 trong các danh mục: FINANCE, AI/TECH, CRYPTO, OTHER.
        - Dịch tiêu đề bài báo sang Tiếng Việt (ngắn gọn, giữ thuật ngữ chuyên ngành nếu cần).
        - Tóm tắt ý chính của bài viết trong 2-3 câu Tiếng Việt sâu sắc, làm rõ tác động đến thị trường/doanh nghiệp.
     
