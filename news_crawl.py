@@ -45,227 +45,163 @@ TOPIC_MAPPING = {
 
 TXT_FILE_PATH = "posted_ids.txt"
 MAX_SAVED_IDS = 500
+# Danh sách Ticker cần cào tin
+SYMBOLS = [
+    "^GSPC", "SPY", "QQQ", "XLK", "XLF", 
+    "NVDA", "MSFT", "GOOGL", "AAPL"
+]
+
+# 1. Khởi tạo Gemini
+genai.configure(api_key=GEMINI_API_KEY)
+model = genai.GenerativeModel(gemini_api_key)
+
 
 # =====================================================================
-# 1. HÀM BÓC TÁCH YFINANCE 1.5.x+
+# HÀM LẤY TIN TỨC TỪ YAHOO FINANCE (KHÔNG BỊ LỖI FAULTY RESPONSE)
 # =====================================================================
-def parse_yfinance_news_item(item: dict) -> dict:
-    content = item.get("content", {}) if isinstance(item.get("content"), dict) else item
-    title = content.get("title") or item.get("title") or ""
+def get_ticker_news(symbol, count=3):
+    """
+    Cào tin tức trực tiếp từ Yahoo Finance Search API kèm User-Agent 
+    để tránh bị chặn hoặc lỗi yfinance news.
+    """
+    formatted_symbol = symbol.replace("^", "%5E")
+    url = f"https://query2.finance.yahoo.com/v1/finance/search?q={formatted_symbol}&newsCount={count}"
     
-    click_url = content.get("clickThroughUrl")
-    canonical_url = content.get("canonicalUrl")
-    if isinstance(click_url, dict) and click_url.get("url"):
-        link = click_url.get("url")
-    elif isinstance(canonical_url, dict) and canonical_url.get("url"):
-        link = canonical_url.get("url")
-    else:
-        link = content.get("link") or item.get("link") or ""
-
-    provider = content.get("provider", {})
-    publisher = provider.get("displayName") if isinstance(provider, dict) else item.get("publisher", "Yahoo Finance")
-    news_id = content.get("id") or item.get("uuid") or link
-
-    return {
-        "id": news_id,
-        "title": title,
-        "link": link,
-        "publisher": publisher
-    }
-
-# =====================================================================
-# 2. BỘ LỌC TRÙNG BẰNG FILE TEXT
-# =====================================================================
-def load_processed_ids() -> Set[str]:
-    if not os.path.exists(TXT_FILE_PATH):
-        return set()
-    with open(TXT_FILE_PATH, "r", encoding="utf-8") as f:
-        lines = [line.strip() for line in f if line.strip()]
-    return set(lines[-MAX_SAVED_IDS:])
-
-def save_processed_id(news_id: str):
-    ids = load_processed_ids()
-    ids.add(news_id)
-    with open(TXT_FILE_PATH, "w", encoding="utf-8") as f:
-        for _id in list(ids)[-MAX_SAVED_IDS:]:
-            f.write(f"{_id}\n")
-
-# =====================================================================
-# 3. LẤY TIN TỨC & CÀO NỘI DUNG
-# =====================================================================
-def fetch_all_news() -> List[Dict[str, Any]]:
-    TICKERS = [
-        "^GSPC", "SPY", "QQQ", "XLK", "XLF",
-        "NVDA", "MSFT", "GOOGL", "AAPL", "BABA", "BTC-USD", "COIN"
-    ]
-    raw_news = []
-    print("📡 Đang tải tin tức...")
-    
-    for symbol in TICKERS:
-        try:
-            ticker = yf.Ticker(symbol)
-            news_list = ticker.news or []
-            for item in news_list[:3]:
-                parsed = parse_yfinance_news_item(item)
-                if parsed["title"] and parsed["link"]:
-                    raw_news.append(parsed)
-        except Exception as e:
-            print(f"⚠️ Lỗi lấy tin cho {symbol}: {e}")
-
-    return raw_news
-
-def extract_full_text(url: str) -> str:
-    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
-    try:
-        resp = requests.get(url, headers=headers, timeout=10)
-        if resp.status_code == 200:
-            soup = BeautifulSoup(resp.text, "html.parser")
-            paragraphs = soup.find_all("p")
-            text = " ".join([p.get_text() for p in paragraphs])
-            return text[:3500]
-    except Exception:
-        pass
-    return ""
-
-# =====================================================================
-# 4. HÀM GỬI BẢN TIN TỔNG HỢP VÀO TELEGRAM (Gom nhóm)
-# =====================================================================
-def send_telegram_batch(category: str, articles_list: List[Dict[str, Any]]):
-    if not articles_list:
-        return
-
-    thread_id = TOPIC_MAPPING.get(category, TOPIC_MAPPING["OTHER"])
-    
-    # Tiêu đề của bản tin gộp
-    header_text = f"🔔 *BẢN TIN TỔNG HỢP [{category}] (30 PHÚT QUA)*\n"
-    header_text += f"📊 Tổng số tin: {len(articles_list)}\n"
-    header_text += "━" * 25 + "\n\n"
-
-    body_chunks = []
-    for idx, item in enumerate(articles_list, 1):
-        block = (
-            f"*{idx}. {item['title']}*\n"
-            f"🏢 Nguồn: {item['publisher']}\n"
-            f"💡 *Tóm tắt:* {item['summary']}\n"
-            f"🔗 [Đọc bài gốc]({item['link']})\n"
-            f"───────────────────\n"
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/120.0.0.0 Safari/537.36"
         )
-        body_chunks.append(block)
+    }
+    
+    try:
+        response = requests.get(url, headers=headers, timeout=10)
+        if response.status_code == 200:
+            data = response.json()
+            raw_news = data.get("news", [])
+            news_list = []
+            
+            for item in raw_news:
+                title = item.get("title")
+                link = item.get("link")
+                publisher = item.get("publisher", "Yahoo Finance")
+                
+                if title and link:
+                    news_list.append({
+                        "title": title,
+                        "link": link,
+                        "publisher": publisher
+                    })
+            return news_list
+        else:
+            print(f"⚠️ Yahoo API HTTP {response.status_code} cho {symbol}")
+            return []
+    except Exception as e:
+        print(f"❌ Lỗi khi lấy tin {symbol}: {e}")
+        return []
 
-    full_message = header_text + "\n".join(body_chunks)
 
-    # Telegram giới hạn 4096 ký tự/tin nhắn. Nếu quá dài thì tự cắt làm nhiều phần.
-    if len(full_message) > 4000:
-        parts = [full_message[i:i+3900] for i in range(0, len(full_message), 3900)]
-        for part in parts:
-            send_single_message(thread_id, part)
-            time.sleep(1)
-    else:
-        send_single_message(thread_id, full_message)
+# =====================================================================
+# HÀM XỬ LÝ AI VỚI GEMINI
+# =====================================================================
+def process_news_with_gemini(symbol, title):
+    """
+    Dùng Gemini để phân loại và tóm tắt/dịch tin tức sang tiếng Việt.
+    """
+    prompt = f"""
+    Bạn là một chuyên gia phân tích tài chính. Hãy xử lý bài báo dưới đây:
+    Mã chứng khoán liên quan: {symbol}
+    Tiêu đề bài báo: "{title}"
 
-def send_single_message(thread_id: int, text: str):
-    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+    Yêu cầu:
+    1. Phân loại danh mục (Chỉ chọn 1 trong các từ: TÀI CHÍNH, CÔNG NGHỆ, VĨ MÔ, THỊ TRƯỜNG, KHÁC).
+    2. Dịch và tóm tắt tiêu đề/ý chính sang Tiếng Việt trong 1-2 câu ngắn gọn, súc tích.
+
+    Trả về kết quả theo định dạng JSON duy nhất như sau (không thêm markdown backticks):
+    {{"category": "TÊN_DANH_MỤC", "summary": "Nội dung tóm tắt tiếng Việt"}}
+    """
+    
+    try:
+        response = model.generate_content(prompt)
+        text = response.text.strip()
+        
+        # Làm sạch chuỗi JSON nếu Gemini trả về dạng ```json ... ```
+        if text.startswith("```"):
+            lines = text.splitlines()
+            text = "\n".join(lines[1:-1]).strip()
+            
+        import json
+        data = json.loads(text)
+        return data.get("category", "THỊ TRƯỜNG"), data.get("summary", title)
+    except Exception as e:
+        print(f"⚠️ Lỗi AI cho {symbol}: {e}")
+        return "THỊ TRƯỜNG", title
+
+
+# =====================================================================
+# HÀM GỬI THÔNG BÁO TELEGRAM
+# =====================================================================
+def send_telegram_message(message):
+    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
+        print(message)
+        return
+        
+    url = f"[https://api.telegram.org/bot](https://api.telegram.org/bot){TELEGRAM_BOT_TOKEN}/sendMessage"
     payload = {
         "chat_id": TELEGRAM_CHAT_ID,
-        "message_thread_id": thread_id,
-        "text": text,
-        # "parse_mode": "Markdown",
-        "disable_web_page_preview": True
+        "text": message,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": False
     }
-    res = requests.post(url, json=payload)
-    if res.status_code == 200:
-        print(f"✅ Đã gửi bản tin tổng hợp vào Topic (thread_id={thread_id})")
-    else:
-        print(f"❌ Lỗi gửi Telegram: {res.text}")
+    try:
+        requests.post(url, json=payload, timeout=10)
+    except Exception as e:
+        print(f"❌ Lỗi gửi Telegram: {e}")
+
 
 # =====================================================================
-# 5. MAIN PIPELINE
+# LUỒNG CHẠY CHÍNH (MAIN PROCESS)
 # =====================================================================
 def main():
-    processed_ids = load_processed_ids()
-    raw_news = fetch_all_news()
+    print("🚀 Bắt đầu quá trình cào tin và xử lý AI...")
+    processed_links = set() # Tránh trùng lặp tin trong 1 lần chạy
+    
+    for symbol in SYMBOLS:
+        print(f"📡 Đang tải tin tức cho {symbol}...")
+        articles = get_ticker_news(symbol, count=2)
+        
+        if not articles:
+            print(f"❌ Không lấy được tin cho {symbol}")
+            continue
+            
+        for article in articles:
+            link = article["link"]
+            title = article["title"]
+            publisher = article["publisher"]
+            
+            if link in processed_links:
+                continue
+            processed_links.add(link)
+            
+            # Xử lý nội dung qua Gemini AI
+            category, summary_vi = process_news_with_gemini(symbol, title)
+            
+            # Tạo tin nhắn Telegram
+            message = (
+                f"🏷 <b>[{category}] #{symbol}</b>\n"
+                f"📰 <b>{summary_vi}</b>\n\n"
+                f"🔗 <a href='{link}'>Đọc bài gốc ({publisher})</a>"
+            )
+            
+            # Gửi tin nhắn
+            send_telegram_message(message)
+            print(f"✅ Đã xử lý & gửi tin cho {symbol}: {title[:40]}...")
+            
+            # Tạm dừng 1 giây để tránh vượt Rate Limit API
+            time.sleep(1)
 
-    # Lọc các bài chưa đăng
-    queue_articles = [item for item in raw_news if item["id"] not in processed_ids]
-
-    if not queue_articles:
-        print("💤 Không có tin mới trong 30 phút qua.")
-        sys.exit(0)
-
-    total = len(queue_articles)
-    print(f"📦 Tìm thấy {total} tin tức mới. Đang xử lý qua AI...")
-
-    # client = genai.Client(api_key=GEMINI_API_KEY)
-    genai.configure(api_key=GEMINI_API_KEY)
-    model = genai.GenerativeModel(main_ai_model) # Hoặc "gemini-1.5-flash"
-
-    # Dictionary lưu trữ danh sách tin đã xử lý theo từng Topic
-    # Ví dụ: grouped_news["AI"] = [bài 1, bài 2], grouped_news["FINANCE"] = [bài 3]
-    grouped_news = defaultdict(list)
-
-    for idx, item in enumerate(queue_articles, 1):
-        print(f"⏳ [{idx}/{total}] Đang xử lý: '{item['title'][:40]}...'")
-
-        # --- REQ 1: AI Phân loại ---
-        prompt_cls = f"""
-        Phân loại tiêu đề sau vào ĐÚNG 1 nhãn:
-        - "AI": Công nghệ, AI, Bán dẫn, Chip, LLM, Big Tech.
-        - "FINANCE": Kinh tế vĩ mô, Lãi suất, Chứng khoán, Ngân hàng, Dầu mỏ.
-        - "CRYPTO": Bitcoin, Ethereum, Crypto, Blockchain, Web3.
-        - "OTHER": Các chủ đề khác.
-
-        Tiêu đề: {item['title']}
-        Chỉ trả về 1 từ nhãn (AI, FINANCE, CRYPTO, hoặc OTHER).
-        """
-        try:
-            # res_cls = client.models.generate_content(
-            res_cls = model.generate_content(prompt_cls)
-            category = res_cls.text.strip().upper()
-            if category not in TOPIC_MAPPING:
-                category = "OTHER"
-        except Exception as e:
-            print(f"❌ Lỗi Gemini Classify: {e}")
-            category = "OTHER"
-
-        time.sleep(3) # Delay nhỏ giữa 2 request
-
-        # --- REQ 2: Cào Full Text & AI Tóm tắt ---
-        full_text = extract_full_text(item["link"])
-        prompt_sum = f"""
-        Tóm tắt bài báo sau sang Tiếng Việt trong 2-3 câu súc tích:
-        Tiêu đề: {item['title']}
-        Nội dung: {full_text}
-        """
-        try:
-            res_sum = model.generate_content(prompt_sum)
-                # model=main_ai_model,
-            summary = res_sum.text.strip()
-        except Exception as e:
-            summary = "Không thể tạo tóm tắt cho bài báo này."
-
-        # Lưu thông tin bài viết vào nhóm Topic tương ứng
-        grouped_news[category].append({
-            "title": item["title"],
-            "publisher": item["publisher"],
-            "summary": summary,
-            "link": item["link"]
-        })
-
-        # Đánh dấu đã xử lý xong bài này
-        save_processed_id(item["id"])
-
-        # Delay 15 giây để duy trì Rate Limit 5 Requests/Phút của Gemini API
-        if idx < total:
-            time.sleep(15)
-
-    # =====================================================================
-    # GỬI CÁC BẢN TIN TỔNG HỢP VÀO TELEGRAM
-    # =====================================================================
-    print("\n🚀 Bắt đầu gửi bản tin gộp vào Telegram...")
-    for category, articles in grouped_news.items():
-        if articles:
-            print(f"📤 Gửi {len(articles)} tin vào Topic [{category}]...")
-            send_telegram_batch(category, articles)
+    print("🎉 Hoàn tất chu kỳ cào tin!")
 
 if __name__ == "__main__":
     main()
