@@ -117,7 +117,7 @@ def process_news_with_gemini(symbol, title):
     Tiêu đề bài báo: "{title}"
 
     Yêu cầu:
-    1. Phân loại danh mục (Chỉ chọn 1 trong các từ: TÀI CHÍNH, CÔNG NGHỆ, VĨ MÔ, THỊ TRƯỜNG, KHÁC).
+    1. Phân loại danh mục (Chỉ chọn 1 trong các từ: AI,FINANCE,CRYPTO,OTHER
     2. Dịch và tóm tắt tiêu đề/ý chính sang Tiếng Việt trong 1-2 câu ngắn gọn, súc tích.
 
     Trả về kết quả theo định dạng JSON duy nhất như sau (không thêm markdown backticks):
