@@ -51,8 +51,73 @@ SLEEP_BETWEEN_TICKERS = 1.5  # Nghỉ giữa mỗi lần cào Yahoo API
 SLEEP_BETWEEN_TELEGRAM = 1.0 # Nghỉ giữa các lượt gửi tin nhắn Telegram
 
 SYMBOLS = [
-    "^GSPC", "SPY", "QQQ", "XLK", "XLF", 
-    "NVDA", "MSFT", "GOOGL", "AAPL"
+    # ==========================================
+    # 1. CHỈ SỐ THỊ TRƯỜNG CHÍNH (BENCHMARKS)
+    # ==========================================
+    "^GSPC",   # S&P 500 Index
+    "^DJI",    # Dow Jones Industrial Average
+    "^IXIC",   # Nasdaq Composite
+    "^RUT",    # Russell 2000 (Cổ phiếu vốn hóa nhỏ)
+    "^VIX",    # Chỉ số đo lường rủi ro/biến động thị trường
+    # ==========================================
+    # 2. BÁN DẪN & CÔNG NGHỆ CAO (SEMIS & TECH)
+    # ==========================================
+    "NVDA",    # Nvidia (Chip AI)
+    "AAPL",    # Apple
+    "MSFT",    # Microsoft
+    "GOOGL",   # Alphabet (Google)
+    "AMZN",    # Amazon
+    "META",    # Meta (Facebook)
+    "TSLA",    # Tesla
+    "AVGO",    # Broadcom
+    "AMD",     # AMD
+    "TSM",     # TSMC (Gã khổng lồ gia công chip)
+    "ASML",    # ASML (Máy quang khắc chip)
+    "ORCL",    # Oracle (Đám mây & Cơ sở dữ liệu)
+    # ==========================================
+    # 3. TÀI CHÍNH & NGÂN HÀNG (FINANCE & BANKING)
+    # ==========================================
+    "JPM",     # JPMorgan Chase
+    "BAC",     # Bank of America
+    "GS",      # Goldman Sachs
+    "MS",      # Morgan Stanley
+    "V",       # Visa
+    "MA",      # Mastercard
+    # ==========================================
+    # 4. QUỸ ETF THEO NGÀNH (SECTOR ETFs)
+    # ==========================================
+    "SPY",     # Quỹ mô phỏng S&P 500
+    "QQQ",     # Quỹ mô phỏng Nasdaq 100
+    "XLK",     # Quỹ Ngành Công nghệ
+    "XLF",     # Quỹ Ngành Tài chính
+    "XLE",     # Quỹ Ngành Năng lượng/Dầu khí
+    "XLV",     # Quỹ Ngành Y tế/Chăm sóc sức khỏe
+    "XLI",     # Quỹ Ngành Công nghiệp
+    "XLY",     # Quỹ Tiêu dùng không thiết yếu
+    "XLP",     # Quỹ Tiêu dùng thiết yếu
+    "SMH",     # Quỹ Ngành Bán dẫn (VanEck Semiconductor)
+    # ==========================================
+    # 5. HÀNG HÓA & TIỀN TỆ (COMMODITIES & FX)
+    # ==========================================
+    "GLD",     # Quỹ ETF Vàng (SPDR Gold Shares)
+    "SLV",     # Quỹ ETF Bạc (iShares Silver)
+    "USO",     # Quỹ Dầu thô Mỹ (United States Oil Fund)
+    "DX-Y.NYB",# Chỉ số Sức mạnh Đồng USD (DXY)
+    "UUP",     # Quỹ mô phỏng đồng USD
+    # ==========================================
+    # 6. THỊ TRƯỜNG MỚI NỔI & TOÀN CẦU (GLOBAL & EM)
+    # ==========================================
+    "EEM",     # iShares MSCI Emerging Markets ETF
+    "FXI",     # iShares China Large-Cap ETF (Cổ phiếu Trung Quốc)
+    "EWJ",     # iShares MSCI Japan ETF (Nhật Bản)
+    "VGK",     # Vanguard FTSE Europe ETF (Châu Âu)
+    # ==========================================
+    # 7. CRYPTO & BLOCKCHAIN-LINKED
+    # ==========================================
+    "IBIT",    # iShares Bitcoin Trust (Bitcoin Spot ETF)
+    "ETHA",    # iShares Ethereum Trust (Ethereum Spot ETF)
+    "MSTR",    # MicroStrategy
+    "COIN"     # Coinbase Global
 ]
 
 # Khởi tạo Gemini
