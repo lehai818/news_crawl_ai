@@ -35,8 +35,9 @@ TELEGRAM_BOT_TOKEN = bot_token
 TELEGRAM_CHAT_ID = chat_id
 # cls_ai_model = "gemini-3.1-flash-lite" # có thể chọn 2.5-pro  hoặc "gemini-2.0-flash-lite"
 main_ai_model = "gemini-3.1-flash-lite"
-# Bảng Mapping chuẩn của bạn
-TOPIC_MAPPING = {
+
+# Cấu hình ID Thread/Topic tương ứng trong Supergroup Telegram
+TELEGRAM_THREAD_IDS= {
     "AI": 2,       # Topic AI / Tech
     "FINANCE": 5,  # Topic Finance / Macro
     "CRYPTO": 10,  # Topic Crypto
