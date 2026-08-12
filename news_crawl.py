@@ -315,9 +315,9 @@ def main():
     # BƯỚC 3: Gom nhóm bài viết theo Danh mục (Category Aggregation)
     categorized_news = {}
     for item in processed_articles:
-        cat = item.get("category", "THỊ TRƯỜNG").upper()
+        cat = item.get("category", "OTHER").upper()
         if cat not in TELEGRAM_THREAD_IDS:
-            cat = "THỊ TRƯỜNG"
+            cat = "OTHER"
             
         if cat not in categorized_news:
             categorized_news[cat] = []
