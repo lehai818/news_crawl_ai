@@ -56,7 +56,7 @@ SYMBOLS = [
 
 # Khởi tạo Gemini
 genai.configure(api_key=GEMINI_API_KEY)
-model = genai.GenerativeModel("gemini-2.5-flash")
+model = genai.GenerativeModel(main_ai_model)
 
 
 # =====================================================================
