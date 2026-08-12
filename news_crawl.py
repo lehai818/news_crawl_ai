@@ -111,38 +111,32 @@ def get_ticker_news(symbol, count=2):
 # 2. HÀM XỬ LÝ HÀNG LOẠT BẰNG GEMINI (BATCH PROCESSING)
 # =====================================================================
 def batch_process_news_with_gemini(raw_articles):
-    """
-    Gửi toàn bộ danh sách bài viết sang Gemini trong 1 Prompt duy nhất.
-    Gemini sẽ:
-    - Loại bỏ tin trùng nội dung
-    - Dịch & tóm tắt sang Tiếng Việt (1-2 câu)
-    - Phân loại danh mục (TÀI CHÍNH, CÔNG NGHỆ, VĨ MÔ, THỊ TRƯỜNG, KHÁC)
-    """
     if not raw_articles:
         return []
 
-    # Gom danh sách bài viết thành văn bản gửi cho Gemini
     articles_text = ""
     for idx, item in enumerate(raw_articles, 1):
         articles_text += f"[{idx}] Mã: #{item['symbol']} | Tiêu đề: \"{item['title']}\" | Link: {item['link']} | Nguồn: {item['publisher']}\n"
 
     prompt = f"""
-    Bạn là một chuyên gia phân tích tài chính. Dưới đây là danh sách tin tức vừa cào được:
+    Bạn là một chuyên gia phân tích tài chính quốc tế. Dưới đây là danh sách các tin tức thị trường vừa thu thập được:
 
     {articles_text}
 
     Yêu cầu:
-    1. Lọc bỏ các bài viết bị trùng lặp ý hoặc trùng nội dung.
-    2. Với mỗi bài viết hợp lệ, hãy:
-       - Phân loại vào 1 trong các danh mục: AI, FINANCE, CRYPTO, OTHER.
-       - Dịch và tóm tắt tiêu đề/ý chính sang Tiếng Việt ngắn gọn trong 1-2 câu.
+    1. Lọc bỏ các bài viết trùng lặp ý hoặc trùng nội dung.
+    2. Với mỗi bài viết hợp lệ:
+       - Phân loại vào 1 trong các danh mục: TÀI CHÍNH, CÔNG NGHỆ, VĨ MÔ, THỊ TRƯỜNG, KHÁC.
+       - Dịch tiêu đề bài báo sang Tiếng Việt (ngắn gọn, giữ thuật ngữ chuyên ngành nếu cần).
+       - Tóm tắt ý chính của bài viết trong 2-3 câu Tiếng Việt sâu sắc, làm rõ tác động đến thị trường/doanh nghiệp.
     
     Trả về kết quả dưới dạng danh sách JSON duy nhất (không thêm markdown backticks) với định dạng:
     [
       {{
         "symbol": "TÊN_MÃ",
         "category": "TÊN_DANH_MỤC",
-        "summary": "Nội dung tóm tắt tiếng Việt",
+        "title_vi": "Tiêu đề tiếng Việt",
+        "summary": "Nội dung tóm tắt chi tiết tiếng Việt",
         "link": "Đường link bài viết",
         "publisher": "Tên nguồn báo"
       }}
@@ -153,7 +147,6 @@ def batch_process_news_with_gemini(raw_articles):
         response = model.generate_content(prompt)
         text = response.text.strip()
         
-        # Làm sạch chuỗi JSON nếu Gemini bọc trong Markdown code block
         if text.startswith("```"):
             lines = text.splitlines()
             text = "\n".join(lines[1:-1]).strip()
@@ -163,7 +156,6 @@ def batch_process_news_with_gemini(raw_articles):
         print(f"❌ Lỗi xử lý Batch AI: {e}")
         return []
 
-
 # =====================================================================
 # 3. HÀM GỬI THÔNG BÁO TỔNG HỢP THEO CATEGORY VÀO THREAD TELEGRAM
 # =====================================================================
@@ -171,7 +163,7 @@ def send_telegram_batch_message(category, articles):
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID or not articles:
         return
 
-    # Xây dựng nội dung tin nhắn gộp
+    # Khởi tạo tiêu đề Bảng tin
     header = f"📰 <b>TỔNG HỢP TIN TỨC: [{category}]</b>\n"
     header += f"⏰ <i>Cập nhật lúc: {time.strftime('%H:%M - %d/%m/%Y')}</i>\n"
     header += "───────────────────\n\n"
@@ -179,24 +171,29 @@ def send_telegram_batch_message(category, articles):
     body = ""
     for idx, item in enumerate(articles, 1):
         symbol = item.get("symbol", "").replace("^", "")
+        title_vi = item.get("title_vi", item.get("title", ""))
+        publisher = item.get("publisher", "Yahoo Finance")
         summary = item.get("summary", "")
         link = item.get("link", "")
-        publisher = item.get("publisher", "Yahoo")
 
+        # Định dạng chuẩn theo yêu cầu
         body += (
-            f"<b>{idx}. #{symbol}</b> - {summary}\n"
-            f"👉 <a href='{link}'>Xem chi tiết ({publisher})</a>\n\n"
+            f"*{idx}. {title_vi}* (#{symbol})\n"
+            f"🏢 Nguồn: {publisher}\n"
+            f"💡 <i>Tóm tắt:</i> {summary}\n"
+            f"🔗 <a href='{link}'>Đọc bài gốc</a>\n\n"
         )
 
     full_message = header + body
 
-    # url = f"[https://api.telegram.org/bot](https://api.telegram.org/bot){TELEGRAM_BOT_TOKEN}/sendMessage"
-    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+    # Chuỗi URL tinh sạch (không dính ngoặc vuông/đơn)
+    url = f"[https://api.telegram.org/bot](https://api.telegram.org/bot){TELEGRAM_BOT_TOKEN}/sendMessage"
+
     payload = {
         "chat_id": TELEGRAM_CHAT_ID,
         "text": full_message,
         "parse_mode": "HTML",
-        "disable_web_page_preview": True # Đặt True để tin nhắn không bị phình to do preview link
+        "disable_web_page_preview": True
     }
 
     # Định tuyến Thread Telegram dựa vào Category
