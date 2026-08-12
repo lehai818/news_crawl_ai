@@ -3,12 +3,13 @@ from dotenv import load_dotenv
 import json
 import os
 import time
-from google import genai
+# from google import genai
 from bs4 import BeautifulSoup
 import sys
 from typing import List, Set, Dict, Any
 import yfinance as yf
 from collections import defaultdict
+import google.generativeai as genai
 
 
 
@@ -32,7 +33,7 @@ print("✅ Đã lấy Key thành công:")
 GEMINI_API_KEY = gemini_api_key
 TELEGRAM_BOT_TOKEN = bot_token
 TELEGRAM_CHAT_ID = chat_id
-cls_ai_model = "gemini-3.1-flash-lite" # có thể chọn 2.5-pro  hoặc "gemini-2.0-flash-lite"
+# cls_ai_model = "gemini-3.1-flash-lite" # có thể chọn 2.5-pro  hoặc "gemini-2.0-flash-lite"
 main_ai_model = "gemini-3.1-flash-lite"
 # Bảng Mapping chuẩn của bạn
 TOPIC_MAPPING = {
@@ -194,7 +195,9 @@ def main():
     total = len(queue_articles)
     print(f"📦 Tìm thấy {total} tin tức mới. Đang xử lý qua AI...")
 
-    client = genai.Client(api_key=GEMINI_API_KEY)
+    # client = genai.Client(api_key=GEMINI_API_KEY)
+    genai.configure(api_key=GEMINI_API_KEY)
+    model = genai.GenerativeModel(main_ai_model) # Hoặc "gemini-1.5-flash"
 
     # Dictionary lưu trữ danh sách tin đã xử lý theo từng Topic
     # Ví dụ: grouped_news["AI"] = [bài 1, bài 2], grouped_news["FINANCE"] = [bài 3]
@@ -215,10 +218,8 @@ def main():
         Chỉ trả về 1 từ nhãn (AI, FINANCE, CRYPTO, hoặc OTHER).
         """
         try:
-            res_cls = client.models.generate_content(
-                model=cls_ai_model,
-                contents=prompt_cls
-            )
+            # res_cls = client.models.generate_content(
+            res_cls = model.generate_content(prompt_cls)
             category = res_cls.text.strip().upper()
             if category not in TOPIC_MAPPING:
                 category = "OTHER"
@@ -236,10 +237,8 @@ def main():
         Nội dung: {full_text}
         """
         try:
-            res_sum = client.models.generate_content(
-                model=main_ai_model,
-                contents=prompt_sum
-            )
+            res_sum = model.generate_content(prompt_sum)
+                # model=main_ai_model,
             summary = res_sum.text.strip()
         except Exception as e:
             summary = "Không thể tạo tóm tắt cho bài báo này."
