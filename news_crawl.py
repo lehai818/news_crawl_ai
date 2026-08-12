@@ -45,25 +45,26 @@ TOPIC_MAPPING = {
 
 TXT_FILE_PATH = "posted_ids.txt"
 MAX_SAVED_IDS = 500
-# Danh sách Ticker cần cào tin
+
+# Cấu hình Rate Limit (Giây)
+SLEEP_BETWEEN_TICKERS = 2.0  # Nghỉ giữa mỗi mã cổ phiếu
+SLEEP_BETWEEN_GEMINI = 15  # Nghỉ giữa các lần gọi Gemini AI
+SLEEP_BETWEEN_TELEGRAM = 0.5 # Nghỉ giữa các lần gửi tin nhắn Telegram
+
 SYMBOLS = [
     "^GSPC", "SPY", "QQQ", "XLK", "XLF", 
     "NVDA", "MSFT", "GOOGL", "AAPL"
 ]
 
-# 1. Khởi tạo Gemini
+# Khởi tạo Gemini
 genai.configure(api_key=GEMINI_API_KEY)
-model = genai.GenerativeModel(gemini_api_key)
+model = genai.GenerativeModel("gemini-2.5-flash")
 
 
 # =====================================================================
-# HÀM LẤY TIN TỨC TỪ YAHOO FINANCE (KHÔNG BỊ LỖI FAULTY RESPONSE)
+# HÀM LẤY TIN TỨC TỪ YAHOO FINANCE
 # =====================================================================
 def get_ticker_news(symbol, count=3):
-    """
-    Cào tin tức trực tiếp từ Yahoo Finance Search API kèm User-Agent 
-    để tránh bị chặn hoặc lỗi yfinance news.
-    """
     formatted_symbol = symbol.replace("^", "%5E")
     url = f"https://query2.finance.yahoo.com/v1/finance/search?q={formatted_symbol}&newsCount={count}"
     
@@ -94,6 +95,10 @@ def get_ticker_news(symbol, count=3):
                         "publisher": publisher
                     })
             return news_list
+        elif response.status_code == 429:
+            print(f"⚠️ Yahoo Finance Hit Rate Limit cho {symbol}, tạm nghỉ 5s...")
+            time.sleep(5)
+            return []
         else:
             print(f"⚠️ Yahoo API HTTP {response.status_code} cho {symbol}")
             return []
@@ -106,9 +111,6 @@ def get_ticker_news(symbol, count=3):
 # HÀM XỬ LÝ AI VỚI GEMINI
 # =====================================================================
 def process_news_with_gemini(symbol, title):
-    """
-    Dùng Gemini để phân loại và tóm tắt/dịch tin tức sang tiếng Việt.
-    """
     prompt = f"""
     Bạn là một chuyên gia phân tích tài chính. Hãy xử lý bài báo dưới đây:
     Mã chứng khoán liên quan: {symbol}
@@ -126,23 +128,25 @@ def process_news_with_gemini(symbol, title):
         response = model.generate_content(prompt)
         text = response.text.strip()
         
-        # Làm sạch chuỗi JSON nếu Gemini trả về dạng ```json ... ```
         if text.startswith("```"):
             lines = text.splitlines()
             text = "\n".join(lines[1:-1]).strip()
             
-        import json
         data = json.loads(text)
-        return data.get("category", "THỊ TRƯỜNG"), data.get("summary", title)
+        category = data.get("category", "THỊ TRƯỜNG").upper()
+        if category not in TELEGRAM_THREAD_IDS:
+            category = "THỊ TRƯỜNG"
+            
+        return category, data.get("summary", title)
     except Exception as e:
         print(f"⚠️ Lỗi AI cho {symbol}: {e}")
         return "THỊ TRƯỜNG", title
 
 
 # =====================================================================
-# HÀM GỬI THÔNG BÁO TELEGRAM
+# HÀM GỬI THÔNG BÁO THEO THREAD TELEGRAM
 # =====================================================================
-def send_telegram_message(message):
+def send_telegram_message(message, category="KHÁC"):
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
         print(message)
         return
@@ -154,8 +158,18 @@ def send_telegram_message(message):
         "parse_mode": "HTML",
         "disable_web_page_preview": False
     }
+    
+    # Lấy ID Topic/Thread tương ứng với danh mục
+    thread_id = TELEGRAM_THREAD_IDS.get(category)
+    if thread_id is not None:
+        payload["message_thread_id"] = thread_id
+        
     try:
-        requests.post(url, json=payload, timeout=10)
+        res = requests.post(url, json=payload, timeout=10)
+        if res.status_code == 429:
+            print("⚠️ Telegram Hit Rate Limit, tạm hoãn 3 giây...")
+            time.sleep(3)
+            requests.post(url, json=payload, timeout=10)
     except Exception as e:
         print(f"❌ Lỗi gửi Telegram: {e}")
 
@@ -165,14 +179,16 @@ def send_telegram_message(message):
 # =====================================================================
 def main():
     print("🚀 Bắt đầu quá trình cào tin và xử lý AI...")
-    processed_links = set() # Tránh trùng lặp tin trong 1 lần chạy
+    processed_links = set()
     
     for symbol in SYMBOLS:
         print(f"📡 Đang tải tin tức cho {symbol}...")
         articles = get_ticker_news(symbol, count=2)
         
+        # Tạm nghỉ sau khi gọi Yahoo API
+        time.sleep(SLEEP_BETWEEN_TICKERS)
+        
         if not articles:
-            print(f"❌ Không lấy được tin cho {symbol}")
             continue
             
         for article in articles:
@@ -184,22 +200,25 @@ def main():
                 continue
             processed_links.add(link)
             
-            # Xử lý nội dung qua Gemini AI
+            # 1. Gọi Gemini AI phân loại & tóm tắt
             category, summary_vi = process_news_with_gemini(symbol, title)
             
-            # Tạo tin nhắn Telegram
+            # Tạm nghỉ để tuân thủ Gemini API Rate Limit
+            time.sleep(SLEEP_BETWEEN_GEMINI)
+            
+            # 2. Tạo tin nhắn
             message = (
                 f"🏷 <b>[{category}] #{symbol}</b>\n"
                 f"📰 <b>{summary_vi}</b>\n\n"
                 f"🔗 <a href='{link}'>Đọc bài gốc ({publisher})</a>"
             )
             
-            # Gửi tin nhắn
-            send_telegram_message(message)
-            print(f"✅ Đã xử lý & gửi tin cho {symbol}: {title[:40]}...")
+            # 3. Gửi vào đúng Thread/Topic trong Telegram
+            send_telegram_message(message, category=category)
+            print(f"✅ Đã gửi tin [{category}] (#{symbol}) -> Thread ID: {TELEGRAM_THREAD_IDS.get(category)}")
             
-            # Tạm dừng 1 giây để tránh vượt Rate Limit API
-            time.sleep(1)
+            # Tạm nghỉ để tránh Telegram Anti-Spam
+            time.sleep(SLEEP_BETWEEN_TELEGRAM)
 
     print("🎉 Hoàn tất chu kỳ cào tin!")
 
