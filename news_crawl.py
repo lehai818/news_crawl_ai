@@ -252,7 +252,9 @@ def send_telegram_batch_message(category, articles):
     full_message = header + body
 
     # Chuỗi URL tinh sạch (không dính ngoặc vuông/đơn)
-    url = f"[https://api.telegram.org/bot](https://api.telegram.org/bot){TELEGRAM_BOT_TOKEN}/sendMessage"
+    # url = f"[https://api.telegram.org/bot](https://api.telegram.org/bot){TELEGRAM_BOT_TOKEN}/sendMessage"
+    # ✅ Sửa thành dạng string sạch sẽ
+    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
 
     payload = {
         "chat_id": TELEGRAM_CHAT_ID,
