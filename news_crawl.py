@@ -7,7 +7,7 @@ import time
 from bs4 import BeautifulSoup
 import sys
 from typing import List, Set, Dict, Any
-import yfinance as yf
+# import yfinance as yf
 from collections import defaultdict
 import google.generativeai as genai
 
