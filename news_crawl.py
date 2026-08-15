@@ -33,14 +33,16 @@ print("✅ Đã lấy Key thành công:")
 GEMINI_API_KEY = gemini_api_key
 TELEGRAM_BOT_TOKEN = bot_token
 TELEGRAM_CHAT_ID = chat_id
-# cls_ai_model = "gemini-3.1-flash-lite" # có thể chọn 2.5-pro  hoặc "gemini-2.0-flash-lite"
-main_ai_model = "gemini-3.1-flash-lite"
+# cls_ai_model = "gemini-3.1-flash-lite" # có thể chọn 2.5-pro  hoặc "gemini-3.1-flash-lite hoặc gemma-4-31b-it "
+main_ai_model = "gemma-4-31b-it"
 
 # Cấu hình ID Thread/Topic tương ứng trong Supergroup Telegram
 TELEGRAM_THREAD_IDS= {
     "AI": 2,       # Topic AI / Tech
     "FINANCE": 5,  # Topic Finance / Macro
     "CRYPTO": 10,  # Topic Crypto
+    #"VIET_STOCK":216, # dành cho các thông tin liên quan đến thị trường chứng khoán việt nam 
+    #"POLITICS":249, # nói về mấy thứ drama, tweet, bắt giữ, chửi này chửi kia  
     "OTHER": 12    # Topic Other
 }
 
