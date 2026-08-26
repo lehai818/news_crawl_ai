@@ -34,7 +34,7 @@ GEMINI_API_KEY = gemini_api_key
 TELEGRAM_BOT_TOKEN = bot_token
 TELEGRAM_CHAT_ID = chat_id
 # cls_ai_model = "gemini-3.1-flash-lite" # có thể chọn 2.5-pro  hoặc "gemini-3.1-flash-lite hoặc gemma-4-31b-it "
-main_ai_model = "gemma-4-31b-it"
+main_ai_model = "gemini-3.1-flash-lite" # gemini-3.1-flash-lite /-/ gemma-4-31b-it
 
 # Cấu hình ID Thread/Topic tương ứng trong Supergroup Telegram
 TELEGRAM_THREAD_IDS= {
@@ -42,7 +42,7 @@ TELEGRAM_THREAD_IDS= {
     "FINANCE": 5,  # Topic Finance / Macro
     "CRYPTO": 10,  # Topic Crypto
     #"VIET_STOCK":216, # dành cho các thông tin liên quan đến thị trường chứng khoán việt nam 
-    #"POLITICS":249, # nói về mấy thứ drama, tweet, bắt giữ, chửi này chửi kia  
+    "POLITICS":249, # nói về mấy thứ drama, tweet, bắt giữ, chửi này chửi kia  
     "OTHER": 12    # Topic Other
 }
 
@@ -204,7 +204,7 @@ def batch_process_news_with_gemini(raw_articles, chunk_size=20):
         Yêu cầu:
         1. Lọc bỏ bài viết trùng lặp ý.
         2. Với mỗi bài viết:
-           - Phân loại vào 1 trong các danh mục: FINANCE, AI, CRYPTO, OTHER.
+           - Phân loại vào 1 trong các danh mục: FINANCE, AI, CRYPTO, OTHER ,POLITICS
            - Dịch tiêu đề bài báo sang Tiếng Việt.
            - Tóm tắt 2-3 câu Tiếng Việt về tác động thị trường.
 
@@ -238,7 +238,7 @@ def batch_process_news_with_gemini(raw_articles, chunk_size=20):
             if isinstance(data, list):
                 all_processed.extend(data)
                 
-            time.sleep(1) # Nghỉ 1s giữa các lượt batch để tránh rate limit AI
+            time.sleep(30) # Nghỉ 1s giữa các lượt batch để tránh rate limit AI
         except Exception as e:
             print(f"❌ Lỗi xử lý Batch (từ tin {i} đến {i+len(chunk)}): {e}")
             if 'response' in locals() and hasattr(response, 'text'):
@@ -268,10 +268,10 @@ def send_telegram_batch_message(category, articles):
 
         # Định dạng chuẩn theo yêu cầu
         body += (
-            f"*{idx}. {title_vi}* (#{symbol})\n"
-            f"🏢 Nguồn: {publisher}\n"
-            f"💡 <i>Tóm tắt:</i> {summary}\n"
-            f"🔗 <a href='{link}'>Đọc bài gốc</a>\n\n"
+            f"<b>{idx}. {title_vi}</b> (#{symbol})\n"
+            f"Nguồn: {publisher}\n"
+            f"<i>Tóm tắt:</i> {summary}\n"
+            f"<a href='{link}'>Đọc bài gốc</a>\n\n"
         )
 
     full_message = header + body
