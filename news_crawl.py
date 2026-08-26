@@ -10,7 +10,7 @@ from typing import List, Set, Dict, Any
 # import yfinance as yf
 from collections import defaultdict
 import google.generativeai as genai
-
+import re
 
 
 # Nạp các biến từ file .env vào môi trường
@@ -177,51 +177,74 @@ def get_ticker_news(symbol, count=2):
 # =====================================================================
 # 2. HÀM XỬ LÝ HÀNG LOẠT BẰNG GEMINI (BATCH PROCESSING)
 # =====================================================================
-def batch_process_news_with_gemini(raw_articles):
+def batch_process_news_with_gemini(raw_articles, chunk_size=20):
     if not raw_articles:
         return []
 
-    articles_text = ""
-    for idx, item in enumerate(raw_articles, 1):
-        articles_text += f"[{idx}] Mã: #{item['symbol']} | Tiêu đề: \"{item['title']}\" | Link: {item['link']} | Nguồn: {item['publisher']}\n"
+    # Cấu hình ép model trả về đúng định dạng JSON
+    generation_config = {
+        "response_mime_type": "application/json"
+    }
 
-    prompt = f"""
-    Bạn là một chuyên gia phân tích tài chính quốc tế. Dưới đây là danh sách các tin tức thị trường vừa thu thập được:
+    all_processed = []
 
-    {articles_text}
-
-    Yêu cầu:
-    1. Lọc bỏ các bài viết trùng lặp ý hoặc trùng nội dung.
-    2. Với mỗi bài viết hợp lệ:
-       - Phân loại vào 1 trong các danh mục: FINANCE, AI, CRYPTO, OTHER.
-       - Dịch tiêu đề bài báo sang Tiếng Việt (ngắn gọn, giữ thuật ngữ chuyên ngành nếu cần).
-       - Tóm tắt ý chính của bài viết trong 2-3 câu Tiếng Việt sâu sắc, làm rõ tác động đến thị trường/doanh nghiệp.
-    
-    Trả về kết quả dưới dạng danh sách JSON duy nhất (không thêm markdown backticks) với định dạng:
-    [
-      {{
-        "symbol": "TÊN_MÃ",
-        "category": "TÊN_DANH_MỤC",
-        "title_vi": "Tiêu đề tiếng Việt",
-        "summary": "Nội dung tóm tắt chi tiết tiếng Việt",
-        "link": "Đường link bài viết",
-        "publisher": "Tên nguồn báo"
-      }}
-    ]
-    """
-
-    try:
-        response = model.generate_content(prompt)
-        text = response.text.strip()
+    # Chia nhỏ 71 bài báo thành từng cụm (mỗi cụm 15-20 bài) để tránh tràn token và timeout
+    for i in range(0, len(raw_articles), chunk_size):
+        chunk = raw_articles[i:i + chunk_size]
         
-        if text.startswith("```"):
-            lines = text.splitlines()
-            text = "\n".join(lines[1:-1]).strip()
+        articles_text = ""
+        for idx, item in enumerate(chunk, 1):
+            articles_text += f"[{idx}] Mã: #{item['symbol']} | Tiêu đề: \"{item['title']}\" | Link: {item['link']} | Nguồn: {item['publisher']}\n"
+
+        prompt = f"""
+        Bạn là một chuyên gia phân tích tài chính quốc tế. Hãy xử lý danh sách tin tức sau:
+
+        {articles_text}
+
+        Yêu cầu:
+        1. Lọc bỏ bài viết trùng lặp ý.
+        2. Với mỗi bài viết:
+           - Phân loại vào 1 trong các danh mục: FINANCE, AI, CRYPTO, OTHER.
+           - Dịch tiêu đề bài báo sang Tiếng Việt.
+           - Tóm tắt 2-3 câu Tiếng Việt về tác động thị trường.
+
+        Trả về duy nhất mảng JSON:
+        [
+          {{
+            "symbol": "TÊN_MÃ",
+            "category": "TÊN_DANH_MỤC",
+            "title_vi": "Tiêu đề tiếng Việt",
+            "summary": "Tóm tắt",
+            "link": "Đường link",
+            "publisher": "Nguồn báo"
+          }}
+        ]
+        """
+
+        try:
+            # Truyền generation_config vào model
+            response = model.generate_content(
+                prompt,
+                generation_config=generation_config
+            )
             
-        return json.loads(text)
-    except Exception as e:
-        print(f"❌ Lỗi xử lý Batch AI: {e}")
-        return []
+            text = response.text.strip()
+            
+            # Làm sạch nếu dính markdown fences
+            if text.startswith("```"):
+                text = re.sub(r"^```(?:json)?\n|\n```$", "", text, flags=re.MULTILINE).strip()
+            
+            data = json.loads(text)
+            if isinstance(data, list):
+                all_processed.extend(data)
+                
+            time.sleep(1) # Nghỉ 1s giữa các lượt batch để tránh rate limit AI
+        except Exception as e:
+            print(f"❌ Lỗi xử lý Batch (từ tin {i} đến {i+len(chunk)}): {e}")
+            if 'response' in locals() and hasattr(response, 'text'):
+                print(f"DEBUG Output: {response.text[:200]}")
+
+    return all_processed
 
 # =====================================================================
 # 3. HÀM GỬI THÔNG BÁO TỔNG HỢP THEO CATEGORY VÀO THREAD TELEGRAM
