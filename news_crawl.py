@@ -3,6 +3,7 @@ from dotenv import load_dotenv
 import json
 import os
 import time
+import html
 # from google import genai
 from bs4 import BeautifulSoup
 import sys
@@ -249,60 +250,79 @@ def batch_process_news_with_gemini(raw_articles, chunk_size=20):
 # =====================================================================
 # 3. HÀM GỬI THÔNG BÁO TỔNG HỢP THEO CATEGORY VÀO THREAD TELEGRAM
 # =====================================================================
+
 def send_telegram_batch_message(category, articles):
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID or not articles:
         return
 
-    # Khởi tạo tiêu đề Bảng tin
-    header = f"📰 <b>TỔNG HỢP TIN TỨC: [{category}]</b>\n"
-    header += f"⏰ <i>Cập nhật lúc: {time.strftime('%H:%M - %d/%m/%Y')}</i>\n"
-    header += "───────────────────\n\n"
+    thread_id = TELEGRAM_THREAD_IDS.get(category)
+    if thread_id is None:
+        return
 
-    body = ""
+    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+    
+    # Tạo tiêu đề bảng tin
+    header = (
+        f"📊 <b>TỔNG HỢP TIN TỨC: [{category}]</b>\n"
+        f"<i>Cập nhật lúc: {time.strftime('%H:%M - %d/%m/%Y')}</i>\n"
+        f"────────────────────────\n\n"
+    )
+
+    current_body = header
+    part = 1
+
     for idx, item in enumerate(articles, 1):
-        symbol = item.get("symbol", "").replace("^", "")
-        title_vi = item.get("title_vi", item.get("title", ""))
-        publisher = item.get("publisher", "Yahoo Finance")
-        summary = item.get("summary", "")
+        symbol = html.escape(str(item.get("symbol", "")).replace("^", ""))
+        title_vi = html.escape(str(item.get("title_vi", item.get("title", ""))))
+        publisher = html.escape(str(item.get("publisher", "Yahoo Finance")))
+        summary = html.escape(str(item.get("summary", "")))
         link = item.get("link", "")
 
-        # Định dạng chuẩn theo yêu cầu
-        body += (
+        article_text = (
             f"<b>{idx}. {title_vi}</b> (#{symbol})\n"
-            f"Nguồn: {publisher}\n"
-            f"<i>Tóm tắt:</i> {summary}\n"
-            f"<a href='{link}'>Đọc bài gốc</a>\n\n"
+            f"📰 Nguồn: {publisher}\n"
+            f"💡 <i>Tóm tắt:</i> {summary}\n"
+            f"🔗 <a href='{link}'>Đọc bài gốc</a>\n\n"
         )
 
-    full_message = header + body
+        # Nếu thêm bài này làm tin nhắn vượt quá 3800 ký tự -> Gửi phần hiện tại và tạo tin nhắn mới
+        if len(current_body) + len(article_text) > 3800:
+            _send_single_telegram_msg(url, current_body, thread_id, category, part)
+            part += 1
+            current_body = f"📊 <b>TỔNG HỢP [{category}] (Phần {part})</b>\n────────────────────────\n\n" + article_text
+        else:
+            current_body += article_text
 
-    # Chuỗi URL tinh sạch (không dính ngoặc vuông/đơn)
-    # url = f"[https://api.telegram.org/bot](https://api.telegram.org/bot){TELEGRAM_BOT_TOKEN}/sendMessage"
-    # ✅ Sửa thành dạng string sạch sẽ
-    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+    # Gửi phần còn lại
+    if current_body:
+        _send_single_telegram_msg(url, current_body, thread_id, category, part if part > 1 else None)
 
+
+def _send_single_telegram_msg(url, text, thread_id, category, part=None):
+    """Hàm phụ trợ gửi tin nhắn với xác thực phản hồi"""
     payload = {
         "chat_id": TELEGRAM_CHAT_ID,
-        "text": full_message,
+        "text": text,
         "parse_mode": "HTML",
-        "disable_web_page_preview": True
+        "disable_web_page_preview": True,
+        "message_thread_id": thread_id
     }
-
-    # Định tuyến Thread Telegram dựa vào Category
-    thread_id = TELEGRAM_THREAD_IDS.get(category)
-    if thread_id is not None:
-        payload["message_thread_id"] = thread_id
-
+    
     try:
-        res = requests.post(url, json=payload, timeout=10)
-        if res.status_code == 429:
-            print("⚠️ Telegram Hit Rate Limit, tạm hoãn 3 giây...")
-            time.sleep(3)
-            requests.post(url, json=payload, timeout=10)
-        print(f"✅ Đã gửi bản tin gộp [{category}] ({len(articles)} tin) -> Thread ID: {thread_id}")
+        res = requests.post(url, json=payload, timeout=15)
+        part_str = f" (Phần {part})" if part else ""
+        
+        if res.status_code == 200:
+            print(f"✅ Đã gửi thành công [{category}]{part_str} -> Topic: {thread_id}")
+        elif res.status_code == 429:
+            retry_after = res.json().get("parameters", {}).get("retry_after", 3)
+            print(f"⚠️ Telegram Rate Limit, chờ {retry_after}s...")
+            time.sleep(retry_after)
+            requests.post(url, json=payload, timeout=15)
+        else:
+            print(f"❌ Lỗi gửi Telegram [{category}]: HTTP {res.status_code} - {res.text}")
     except Exception as e:
-        print(f"❌ Lỗi gửi Telegram cho danh mục {category}: {e}")
-
+        print(f"❌ Ngoại lệ khi gửi Telegram [{category}]: {e}")
 
 # =====================================================================
 # 4. LUỒNG CHẠY CHÍNH (MAIN PROCESS)
