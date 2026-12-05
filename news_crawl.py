@@ -35,7 +35,7 @@ GEMINI_API_KEY = gemini_api_key
 TELEGRAM_BOT_TOKEN = bot_token
 TELEGRAM_CHAT_ID = chat_id
 # cls_ai_model = "gemini-3.1-flash-lite" # có thể chọn 2.5-pro  hoặc "gemini-3.1-flash-lite hoặc gemma-4-31b-it "
-main_ai_model = "gemini-3.1-flash-lite" # gemini-3.1-flash-lite /-/ gemma-4-31b-it
+main_ai_model = "gemma-4-31b-it" # gemini-3.1-flash-lite /-/ gemma-4-31b-it
 
 # Cấu hình ID Thread/Topic tương ứng trong Supergroup Telegram
 TELEGRAM_THREAD_IDS= {
